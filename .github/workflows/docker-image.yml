@@ -5,10 +5,10 @@ on:
     branches: [main]
   workflow_dispatch:
     inputs:
-      seven_zip_ver:
-        description: '7-Zip Linux version (e.g. 2606)'
+      seven_zip_tag:
+        description: '7-Zip GitHub release tag (e.g. 26.06)'
         required: false
-        default: '2606'
+        default: '26.06'
 
 permissions:
   contents: read
@@ -28,12 +28,14 @@ jobs:
       - name: Resolve 7-Zip download URL
         id: sz
         env:
-          VER: ${{ inputs.seven_zip_ver || '2606' }}
+          TAG: ${{ inputs.seven_zip_tag || '26.06' }}
           SCHEME: https
-          HOST: www.7-zip.org
-          DIR: a
+          HOST: github.com
+          REPO: ip7z/7zip
+          REL: releases/download
         run: |
-          URL="$(printf '%s://%s/%s/7z%s-linux-x64.tar.xz' "$SCHEME" "$HOST" "$DIR" "$VER")"
+          VER="$(echo "$TAG" | tr -d '.')"
+          URL="$(printf '%s://%s/%s/%s/%s/7z%s-linux-x64.tar.xz' "$SCHEME" "$HOST" "$REPO" "$REL" "$TAG" "$VER")"
           echo "Resolved URL: $URL"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
 
@@ -52,7 +54,7 @@ jobs:
 
           RUN apt-get update \
             && apt-get install -y --no-install-recommends curl xz-utils ca-certificates \
-            && curl -fsSL "$SEVEN_ZIP_URL" -o /tmp/archive.tar.xz \
+            && curl -fsSL --retry 3 --retry-delay 2 "$SEVEN_ZIP_URL" -o /tmp/archive.tar.xz \
             && tar -xJf /tmp/archive.tar.xz -C /usr/local/bin 7zz \
             && chmod +x /usr/local/bin/7zz \
             && rm -f /tmp/archive.tar.xz \
