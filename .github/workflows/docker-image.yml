@@ -29,10 +29,13 @@ jobs:
         id: sz
         env:
           VER: ${{ inputs.seven_zip_ver || '2606' }}
-          PREFIX: 'https://7-zip.org'
-          SUFFIX: '-linux-x64.tar.xz'
+          SCHEME: https
+          HOST: www.7-zip.org
+          DIR: a
         run: |
-          echo "url=${PREFIX}${VER}${SUFFIX}" >> "$GITHUB_OUTPUT"
+          URL="$(printf '%s://%s/%s/7z%s-linux-x64.tar.xz' "$SCHEME" "$HOST" "$DIR" "$VER")"
+          echo "Resolved URL: $URL"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
 
       - name: Write slim Dockerfile
         run: |
