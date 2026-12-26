@@ -1,6 +1,8 @@
 name: Build WebOS Docker Image
 
 on:
+  push:
+    branches: [main]
   workflow_dispatch:
     inputs:
       seven_zip_ver:
