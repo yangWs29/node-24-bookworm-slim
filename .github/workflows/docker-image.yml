@@ -1,15 +1,12 @@
 name: Build WebOS Docker Image
 
 on:
-  push:
-    branches: [main]
-    tags: ['v*']
   workflow_dispatch:
     inputs:
       seven_zip_ver:
-        description: '7-Zip Linux version (e.g. 2409)'
+        description: '7-Zip Linux version (e.g. 2606)'
         required: false
-        default: '2409'
+        default: '2606'
 
 permissions:
   contents: read
@@ -36,7 +33,7 @@ jobs:
           WORKDIR /app
           ENV NODE_ENV=production
 
-          ARG SEVEN_ZIP_VER=2409
+          ARG SEVEN_ZIP_VER=2606
 
           COPY --from=ffmpeg-bin /ffmpeg /usr/local/bin/ffmpeg
 
@@ -76,9 +73,8 @@ jobs:
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
           tags: |
-            type=ref,event=branch
-            type=semver,pattern={{version}}
-            type=raw,value=latest,enable={{is_default_branch}}
+            type=raw,value=latest
+            type=sha,prefix=sha-
 
       - name: Build and push image
         uses: docker/build-push-action@v6
@@ -89,6 +85,6 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
-            SEVEN_ZIP_VER=${{ inputs.seven_zip_ver || '2409' }}
+            SEVEN_ZIP_VER=${{ inputs.seven_zip_ver || '2606' }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
