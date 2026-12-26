@@ -1,0 +1,94 @@
+name: Build WebOS Docker Image
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      seven_zip_ver:
+        description: '7-Zip Linux version (e.g. 2409)'
+        required: false
+        default: '2409'
+
+permissions:
+  contents: read
+  packages: write
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  build-and-push:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Prepare slim Dockerfile if missing
+        run: |
+          if [ ! -f Dockerfile ]; then
+            cat <<'EOF' > Dockerfile
+          FROM mwader/static-ffmpeg:9.1 AS ffmpeg-bin
+
+          FROM node:24-bookworm-slim AS runner
+          WORKDIR /app
+          ENV NODE_ENV=production
+
+          ARG SEVEN_ZIP_VER=2409
+
+          COPY --from=ffmpeg-bin /ffmpeg /usr/local/bin/ffmpeg
+
+          RUN apt-get update \
+            && apt-get install -y --no-install-recommends curl xz-utils ca-certificates \
+            && curl -fsSL "https://7-zip.org{SEVEN_ZIP_VER}-linux-x64.tar.xz" -o /tmp/7z.tar.xz \
+            && tar -xJf /tmp/7z.tar.xz -C /usr/local/bin 7zz \
+            && chmod +x /usr/local/bin/7zz \
+            && rm -f /tmp/7z.tar.xz \
+            && apt-get purge -y --auto-remove curl xz-utils ca-certificates \
+            && rm -rf /var/lib/apt/lists/*
+
+          RUN groupadd --system --gid 1001 nodejs \
+            && useradd --system --uid 1001 --gid nodejs nextjs \
+            && mkdir -p /data /cache /app/.next/cache/images \
+            && chown -R nextjs:nodejs /app /cache
+
+          USER nextjs
+          EXPOSE 3000
+          CMD ["node", "-e", "const { DatabaseSync } = require('node:sqlite'); console.log('WebOS base ready, sqlite ok:', typeof DatabaseSync); setInterval(() => {}, 1 << 30);"]
+          EOF
+          fi
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=raw,value=latest,enable={{is_default_branch}}
+
+      - name: Build and push image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            SEVEN_ZIP_VER=${{ inputs.seven_zip_ver || '2409' }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
